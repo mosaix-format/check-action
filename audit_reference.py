@@ -602,6 +602,19 @@ def _findings(errors: list, warnings: list, info: list) -> list[dict]:
             for sev, lst in (("error", errors), ("warning", warnings), ("info", info)) for m in lst]
 
 
+def declared_entity_types(meta_decl: dict) -> set[str]:
+    """The entity types a vault accepts, lower case: the base set, `entity_types` and
+    `entity_registry` (names and aliases) of its meta note (§5.4)."""
+    types = set(ENTITY_TYPES) | {str(t).lower() for t in (meta_decl.get("entity_types") or [])}
+    registry = meta_decl.get("entity_registry")
+    if isinstance(registry, dict):
+        for canonical, cfg in registry.items():
+            types.add(str(canonical).lower())
+            if isinstance(cfg, dict):
+                types |= {str(a).lower() for a in (cfg.get("aliases") or [])}
+    return types
+
+
 def audit(vault: Path, check_rev: bool = False, exclude: tuple[str, ...] = (), target: str | None = None,
           profile: str = "full"):
     return apply_profile(_audit(vault, check_rev=check_rev, exclude=exclude, target=target), profile)
@@ -653,15 +666,7 @@ def _audit(vault: Path, check_rev: bool = False, exclude: tuple[str, ...] = (), 
 
     kw_of: dict[str, dict] = {}
     extra_aliases = meta_decl.get("aliases") if isinstance(meta_decl.get("aliases"), dict) else {}
-    entity_types = set(ENTITY_TYPES) | {str(t).lower() for t in (meta_decl.get("entity_types") or [])}
-    # entity_registry: dict[canonical_name → {aliases: [...], ...}] — §5.4
-    entity_registry = meta_decl.get("entity_registry")
-    if isinstance(entity_registry, dict):
-        for canonical, cfg in entity_registry.items():
-            entity_types.add(str(canonical).lower())
-            if isinstance(cfg, dict):
-                for alias in (cfg.get("aliases") or []):
-                    entity_types.add(str(alias).lower())
+    entity_types = declared_entity_types(meta_decl)
     payload = tuple(str(x) for x in (meta_decl.get("payload") or []))
     relation_types = {str(t).lower() for t in (meta_decl.get("relation_types") or [])}
     # relation_vocabulary: dict[name → {...}] — §5.4; takes priority over relation_types
