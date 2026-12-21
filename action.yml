@@ -1,0 +1,104 @@
+name: Mosaix conformance check
+description: Check a vault of Markdown notes against the Mosaix Format and report the result.
+author: Andrea Fiorino
+branding:
+  icon: grid
+  color: gray-dark
+
+inputs:
+  vault:
+    description: Path to the vault directory.
+    required: false
+    default: '.'
+  exclude:
+    description: Comma-separated path prefixes to skip (e.g. "exports/,drafts/").
+    required: false
+    default: ''
+  check-rev:
+    description: Also compare rev with the hash of the body (warning only).
+    required: false
+    default: 'false'
+  fail-on-warnings:
+    description: Fail the step if the report contains any warnings.
+    required: false
+    default: 'false'
+  comment:
+    description: 'Post or update a comment on the pull request with the report. Needs the permission pull-requests: write.'
+    required: false
+    default: 'true'
+
+outputs:
+  conformant:
+    description: '"true" if the vault is conformant, "false" otherwise.'
+    value: ${{ steps.check.outputs.conformant }}
+  errors:
+    description: Number of errors found.
+    value: ${{ steps.check.outputs.errors }}
+  warnings:
+    description: Number of warnings found.
+    value: ${{ steps.check.outputs.warnings }}
+  report:
+    description: Path of the JSON report, outside the vault.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    # Inputs reach the scripts as environment variables, never as shell text.
+    - name: Check the vault
+      id: check
+      shell: bash
+      run: python "$GITHUB_ACTION_PATH/run_check.py"
+      env:
+        VAULT: ${{ inputs.vault }}
+        EXCLUDE: ${{ inputs.exclude }}
+        CHECK_REV: ${{ inputs.check-rev }}
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      env:
+        SUMMARY: ${{ steps.check.outputs.summary }}
+        VAULT: ${{ inputs.vault }}
+      with:
+        script: |
+          const fs = require('fs');
+          // one comment per vault, updated at every push
+          const marker = `<!-- mosaix-check ${encodeURIComponent(process.env.VAULT)} -->`;
+          const body = marker + '\n' + fs.readFileSync(process.env.SUMMARY, 'utf8');
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          try {
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find(c => c.body && c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+          } catch (e) {
+            // a pull request from a fork has a read-only token: the verdict must not depend on it
+            core.warning(`Mosaix report not posted as a comment (${e.message}). It is in the job summary.`);
+          }
+
+    - name: Verdict
+      shell: bash
+      run: |
+        if [ "$CONFORMANT" != "true" ]; then
+          echo "::error::The vault is not conformant: $ERRORS error(s)."
+          exit 1
+        fi
+        if [ "$STRICT" = "true" ] && [ "$WARNINGS" -gt 0 ]; then
+          echo "::error::The vault has $WARNINGS warning(s) and fail-on-warnings is on."
+          exit 1
+        fi
+      env:
+        CONFORMANT: ${{ steps.check.outputs.conformant }}
+        ERRORS: ${{ steps.check.outputs.errors }}
+        WARNINGS: ${{ steps.check.outputs.warnings }}
+        STRICT: ${{ inputs.fail-on-warnings }}

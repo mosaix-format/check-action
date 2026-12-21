@@ -1,0 +1,63 @@
+name: Test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: action }
+
+      - name: Build the vaults
+        run: |
+          curl -fsSLO https://mosaixformat.org/mosaix_init.py
+          python3 mosaix_init.py "clean vault"
+          cp -r "clean vault" warnings
+          sed -i 's/^updated:.*/updated: soon/' warnings/Home.md
+          cp -r "clean vault" broken
+          sed -i 's/^id:.*/id: not-an-id/' broken/Home.md
+          mkdir "clean vault/drafts" && echo "no frontmatter" > "clean vault/drafts/x.md"
+
+      - name: A clean vault, with a space in its path and a folder left out
+        id: clean
+        uses: ./action
+        with: { vault: clean vault, exclude: drafts/, check-rev: 'true', fail-on-warnings: 'true' }
+
+      - name: Warnings pass
+        id: warnings
+        uses: ./action
+        with: { vault: warnings }
+
+      - name: Warnings fail when asked
+        id: strict
+        continue-on-error: true
+        uses: ./action
+        with: { vault: warnings, fail-on-warnings: 'true' }
+
+      - name: Errors fail
+        id: broken
+        continue-on-error: true
+        uses: ./action
+        with: { vault: broken }
+
+      - name: A missing vault fails
+        id: missing
+        continue-on-error: true
+        uses: ./action
+        with: { vault: nowhere }
+
+      - name: Verify
+        run: |
+          set -x
+          [ "${{ steps.clean.outputs.conformant }} ${{ steps.clean.outputs.errors }} ${{ steps.clean.outputs.warnings }}" = "true 0 0" ]
+          [ "${{ steps.warnings.outputs.conformant }}" = "true" ]
+          [ "${{ steps.warnings.outputs.warnings }}" -gt 0 ]
+          [ "${{ steps.strict.outcome }}" = "failure" ]
+          [ "${{ steps.broken.outcome }} ${{ steps.broken.outputs.conformant }}" = "failure false" ]
+          [ "${{ steps.missing.outcome }}" = "failure" ]
+          test -f "${{ steps.broken.outputs.report }}"

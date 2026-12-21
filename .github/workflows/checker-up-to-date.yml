@@ -1,0 +1,18 @@
+# The checker and the message texts are copies of the files published on the site.
+name: Checker up to date
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for f in audit_reference.py spec.yaml; do
+            curl -fsSL "https://mosaixformat.org/$f" | tr -d '\r' | cmp - "$f" || { echo "::error::$f differs from the one on mosaixformat.org"; exit 1; }
+          done
