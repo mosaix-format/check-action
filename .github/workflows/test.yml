@@ -22,6 +22,10 @@ jobs:
           cp -r "clean vault" broken
           sed -i 's/^id:.*/id: not-an-id/' broken/Home.md
           mkdir "clean vault/drafts" && echo "no frontmatter" > "clean vault/drafts/x.md"
+          python3 mosaix_init.py lite --lite
+          sed -i 's/^summary:.*/summary: too short/' lite/Home.md
+          cp -r lite lite-broken
+          sed -i 's/^id:.*/id: not-an-id/' lite-broken/Home.md
 
       - name: A clean vault, with a space in its path and a folder left out
         id: clean
@@ -45,6 +49,29 @@ jobs:
         uses: ./action
         with: { vault: broken }
 
+      - name: A declared Lite vault passes at the Lite level
+        id: lite
+        uses: ./action
+        with: { vault: lite }
+
+      - name: The same vault fails at the full level
+        id: lite-full
+        continue-on-error: true
+        uses: ./action
+        with: { vault: lite, level: full }
+
+      - name: A Lite vault with a broken id fails
+        id: lite-broken
+        continue-on-error: true
+        uses: ./action
+        with: { vault: lite-broken }
+
+      - name: An unknown level fails
+        id: bad-level
+        continue-on-error: true
+        uses: ./action
+        with: { vault: lite, level: basic }
+
       - name: A missing vault fails
         id: missing
         continue-on-error: true
@@ -61,3 +88,10 @@ jobs:
           [ "${{ steps.broken.outcome }} ${{ steps.broken.outputs.conformant }}" = "failure false" ]
           [ "${{ steps.missing.outcome }}" = "failure" ]
           test -f "${{ steps.broken.outputs.report }}"
+          [ "${{ steps.clean.outputs.level }} ${{ steps.clean.outputs.level-from }} ${{ steps.clean.outputs.verdict }}" = "full default CONFORMANT" ]
+          [ "${{ steps.lite.outputs.conformant }} ${{ steps.lite.outputs.level }} ${{ steps.lite.outputs.level-from }} ${{ steps.lite.outputs.demoted }}" = "true lite declared 1" ]
+          [ "${{ steps.lite.outputs.verdict }}" = "LITE CONFORMANT" ]
+          grep -q 'level lite (declared): LITE CONFORMANT' "$(dirname "${{ steps.lite.outputs.report }}")/summary.md"
+          [ "${{ steps.lite-full.outcome }} ${{ steps.lite-full.outputs.level }} ${{ steps.lite-full.outputs.level-from }}" = "failure full flag" ]
+          [ "${{ steps.lite-broken.outcome }} ${{ steps.lite-broken.outputs.verdict }}" = "failure NOT LITE CONFORMANT" ]
+          [ "${{ steps.bad-level.outcome }}" = "failure" ]

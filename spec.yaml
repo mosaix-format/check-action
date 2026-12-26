@@ -1,20 +1,20 @@
 # Mosaix Format — machine-readable specification
-# Version: 2.1.0  |  Updated: 2026-12-06
+# Version: 2.2.0  |  Updated: 2026-12-26
 #
 # Purpose: single source of truth for rules, keys, and constraints.
 # Future use: the checker (audit_reference.py) will load rules from here
 # instead of having them hardcoded; Claude skills will be validated against
 # this file. For now it is read-only reference data.
 #
-# Authoritative source: Mosaix-Format-v2.1.en.md
+# Authoritative source: Mosaix-Format-v2.2.en.md
 # License: CC BY-SA 4.0
 
 spec:
   name: Mosaix Format
-  version: "2.1.1"
+  version: "2.2.0"
   status: published
-  updated: "2026-12-21"
-  authority: Mosaix-Format-v2.1.en.md
+  updated: "2026-12-26"
+  authority: Mosaix-Format-v2.2.en.md
 
 # ─────────────────────────────────────────────
 # §3.1  CORE frontmatter keys
@@ -229,6 +229,13 @@ rules:
       with both versions. Nobody picks a winner silently. Numbers, prices,
       dates and commitments to third parties are never chosen on behalf of
       the vault owner.
+    value_level:                # recommendation only: the ledger alone still meets R6
+      since: "2.2"
+      text: >
+        R6 and R7 also cover a single value (§3.4.1). A contradiction about the
+        value of an attribute SHOULD be shown on the note that owns it as well
+        as in the ledger. A value replaced by a decision SHOULD stay in the
+        note's values section with its source and the status `decided: <source>`.
     checker_verifiable: false   # process rule
     normative: true
 
@@ -238,7 +245,8 @@ rules:
     description: >
       A superseded note is marked with `status: superseded`, `#status/archived`,
       or a banner, and left in place because other notes link to it. Deletion
-      is reserved for notes that were created in error.
+      is reserved for notes that were created in error. The markers of a
+      superseded note and the keys that link it to its successor are in §3.4.2.
     checker_verifiable: true    # checker can detect `status: superseded` notes
     normative: true
 
@@ -261,6 +269,15 @@ recommendation:
       body.
     checker_verifiable: false   # tooling/infrastructure rule
     normative: false            # strong recommendation, not a conformance requirement
+    custodians:                 # §7.1, recommendation only; R6 is unchanged
+      since: "2.2"
+      text: >
+        When the meta note declares areas (§5.4), the review R8 asks for SHOULD go to the custodians
+        of the areas that cover the changed notes. Two custodians who disagree on a note record a
+        contradiction in the ledger (R6). A custodian of kind agent MAY run checks, mark findings and
+        propose changes; it SHOULD NOT close a ledger entry or settle a value that R6 reserves to the
+        owner, and SHOULD pass them to its escalate_to, or else to the custodians of the root area. It
+        MAY propose the closure of other entries, which a person reviews. The checker does not verify this.
 
 # ─────────────────────────────────────────────
 # §3.1  Aliases (Italian and legacy keys)
@@ -318,7 +335,175 @@ aliases:
     - Domande aperte.md
 
 # ─────────────────────────────────────────────
-# §3.4  Note types
+# §3.4  Keys defined by the format (2.2, RFC 0005)
+# ─────────────────────────────────────────────
+# Optional keys the format defines. A vault may use them without declaring them in its meta note:
+# §3.3 applies only to keys the format does not define. When present, each has the meaning and the
+# form of its section. A vault that already used one of these names as a domain key with another
+# meaning keeps its conformance: the checker reports the defined form at most as a warning.
+# The CORE keys (§3.1), `status` (§3.2), `type` (§3.5), the keys of composed documents and dossiers
+# (§6, §6.1) and the keys of the meta note (§5.4) are also defined by the format.
+# Canonical order (§3.1): these keys take the place of the domain keys, after the vault's own.
+
+format_keys:
+
+  - key: superseded_by
+    type: "string: an id, a file name, a path or a wikilink"
+    where: a superseded note
+    defined_in: "§3.4.2"
+    since: "2.2"
+
+  - key: superseded_at
+    type: "date YYYY-MM-DD or date-time (ISO 8601)"
+    where: a superseded note
+    defined_in: "§3.4.2"
+    since: "2.2"
+
+  - key: supersedes
+    type: "string: a path, a file name, a wikilink or an id"
+    where: a superseded copy, or a note that replaced another
+    defined_in: "§3.4.2"
+    since: "2.2"
+
+  - key: values_by_source
+    type: "map: attribute → {source: value}"
+    where: the note that owns the attribute
+    defined_in: "§3.4.1"
+    since: "2.2"
+
+  - key: pins
+    type: "list of citations <id>@<hash>"
+    where: a note
+    defined_in: "§4.2"
+    since: "2.2"
+
+  - key: areas
+    type: "map: area name → {folders, dossiers, custodians}"
+    where: the meta note
+    defined_in: "§5.4"
+    since: "2.2"
+
+  - key: mosaix_level
+    type: "string: lite"
+    where: the meta note
+    defined_in: "§10.2"
+    since: "2.2"
+
+# ─────────────────────────────────────────────
+# §3.4.2  Superseded notes (2.2, RFC 0005)
+# ─────────────────────────────────────────────
+
+superseded_notes:
+  since: "2.2"
+  markers:
+    status: "superseded, or a declared alias (§3.2)"
+    copy_name: "file name without extension ends in _superseded or _superseded_<N>, <N> a positive integer"
+    copy_order: "_superseded is the first copy; a larger <N> is a later copy; numbers may skip"
+    effects: "no incoming link needed (§4); left out of queries unless they ask for them (§4.1)"
+    id_uniqueness: "E020 looks at the status only: a copy that keeps the id of the current version MUST carry status: superseded"
+  keys:
+    superseded_by:
+      meaning: the note that replaced this one
+      forms:
+        - "id (ULID): resolves to a note other than this one that carries the id; among several, to the one that is not superseded"
+        - "wikilink [[Title]], [[Title|text]], [[Title#Heading]], resolved as in §2; SHOULD be quoted; the unquoted YAML list form is read as the same wikilink"
+        - "path from the vault root, / as separator, with or without .md: any value that contains / or ends in .md"
+        - "file name without extension, resolved as a wikilink"
+      writers_should_write: id
+      list: "not in 2.2: a list is unresolved (W018)"
+    superseded_at:
+      meaning: when the note was superseded
+      forms: ["YYYY-MM-DD", "YYYY-MM-DDTHH:MM[:SS[.fff]][Z or ±HH:MM]", "the same with a space in place of T (YAML timestamp); t and z in either case"]
+      writers_should_write: "a date-time in UTC"
+    supersedes:
+      meaning: "the version this note replaced; on a writer's copy, the copy made before it, so copies form a chain from the newest to the oldest"
+      forms: "those of superseded_by"
+      writers_should_write: "the path of the previous version"
+  unresolved: "a superseded_by or supersedes that resolves to no note other than the one carrying it: W018, never an error"
+  bad_date: "a superseded_at that is neither a date nor a date-time: W019"
+  on_live_note: "no finding in 2.2"
+
+# ─────────────────────────────────────────────
+# §3.4.1  Contested values (2.2, RFC 0003)
+# ─────────────────────────────────────────────
+# The default aliases of the section name and of the status words apply to the heading and the
+# status cell only, never to frontmatter keys. A vault declares more in the `aliases` map of its
+# meta note (§5.4).
+
+contested_values:
+  since: "2.2"
+  key:
+    name: values_by_source
+    shape: "map: attribute → map of two or more sources, each value a string or a number (W013)"
+    values: "as each source writes them: no normalisation, no unit conversion"
+    holds: "open attributes only: the sources differ and no decision holds"
+    should_not_hold: [values that agree, values that agree once rounded or normalised, decided values]
+    marker: "while an attribute is open, the note SHOULD carry the to-confirm marker of the vault's convention (§3.2)"
+    owner: "the note that answers the question the attribute belongs to; other notes that state the value show its row with a link to the owner, without the key"
+  section:
+    name: Values
+    level: 2
+    default_aliases: {Valori: Values, "Valori per fonte": Values}
+    position: "before it only the title line, at most one paragraph (the lead) and at most one table (the note's fields); before every other section (I006)"
+    rows: "one per attribute: the attribute as values_by_source names it, the values with their sources, the status"
+    attribute_in_key_status: differs   # I005 otherwise
+  status_words:
+    closed: true
+    bold_allowed: true
+    words:
+      - {status: differs, meaning: "open: the sources differ and no decision holds", in_key: true}
+      - {status: "decided: <source>", meaning: "a person decided that the value of <source> holds", in_key: false}
+      - {status: agreed, meaning: the sources give the same value, in_key: false}
+      - {status: "<source> only", meaning: "only <source> gives a value", in_key: false}
+      - {status: one source, meaning: the note has one source for this attribute, in_key: false}
+      - {status: same once rounded, meaning: the numbers are equal once rounded to the lesser precision, in_key: false}
+      - {status: same once normalised, meaning: "the values are equal once case, spacing or units are normalised", in_key: false}
+    default_aliases: {differiscono: differs, deciso: decided, concordano: agreed}
+  decision:
+    frontmatter_field: false
+    effects:
+      - "the attribute leaves values_by_source; the to-confirm marker goes when no attribute is left open"
+      - "the row stays in the values section with every source's value and the status decided: <source>"
+      - "the body SHOULD say who decided, when and why"
+      - "the ledger entry records the decision (§5.3)"
+      - "a tool MAY keep the note as it was before the decision as a superseded version (R7)"
+    own_value: "a decision that sets a value no source gave is itself the source: \"decision 2026-08-15\": \"249 €\""
+    reopens: "when a source changes a value the decision was taken on, the attribute is open again"
+
+# ─────────────────────────────────────────────
+# §7.2  Conformant writers (2.2, RFC 0005)
+# ─────────────────────────────────────────────
+# Rules for the tools and agents that write to a vault. Not checked on a vault: they are tested
+# on the writer itself. A person who edits by hand is not bound by them.
+
+writers:
+  applies_to: writers
+  since: "2.2"
+  scope: "notes that count toward conformance; _inbox/, _private/ and declared payload folders are outside"
+  checker_verifiable: false
+  must:
+    - {item: 1, name: Keep id unique, text: "Never write a note that is not superseded with an id that another note that is not superseded carries (E020), with or without the opt-in of item 2."}
+    - {item: 2, name: Write only links that resolve, text: "Never write a note whose wikilinks, embeds, links entries or fragments resolve to no note (E006, E008, E009, E011), unless the caller opts in for that write. The opt-in is an option of one write, never the default; a writer that uses it SHOULD report the links that do not resolve."}
+    - {item: 3, name: Keep the body, text: "When only the frontmatter changes, leave the body byte-identical (§3.1); the copy of a previous version (R7) keeps that version's body byte-identical."}
+  should:
+    - {item: 4, name: Write atomically, text: "A reader never sees a file half-written."}
+    - {item: 5, name: All or nothing, text: "A change to several files is restored in full when one step fails."}
+    - {item: 6, name: Take a precondition, text: "A writer that serves other agents accepts a token derived from the file's bytes; on a mismatch it MUST NOT write and SHOULD report a conflict. rev is not such a token."}
+    - {item: 7, name: Change only what it changes, text: "Rewrite only the lines of the keys it changes; every other frontmatter line stays byte-identical."}
+    - {item: 8, name: Refuse to lose content, text: "Refuse a write that would drop content the writer cannot represent, or open the note read-only, and list what would be lost."}
+    - {item: 9, name: Copy only when the content is no longer valid, text: "A routine edit is written in place; its history is kept by version control (R8) or the writer's journal."}
+    - {item: 10, name: Mark its copies, text: "A copy goes in the note's folder as <stem>_superseded or <stem>_superseded_<N> and changes only status, superseded_by (the id of the current version), superseded_at (a UTC date-time) and supersedes (the path of the previous copy, when there is one)."}
+    - {item: 11, name: Check before writing, since: "2.2", text: "Run on the note, before writing it, the checks of scope note and boundary (§10.1), and show the caller the warnings of §4.2 and the notices of §4.3 that the write causes."}
+  claim: "A tool MAY say it is a Mosaix 2.2 conformant writer when it meets items 1 to 3."
+  citation:
+    form: "<id>@<hash>"
+    status: RECOMMENDED for references from outside the vault to one version of a note
+    hash: "12 lowercase hex characters, computed from the body of that version as rev is computed (§3.1), never copied from the stored rev"
+    not_in: [links, wikilinks, fragments, superseded_by, supersedes]
+    inside_the_vault: "pins (§4.2), which is not a link"
+
+# ─────────────────────────────────────────────
+# §3.5  Note types (§3.4 until 2.1)
 # ─────────────────────────────────────────────
 
 note_types:
@@ -421,7 +606,7 @@ query_model:
     lists: "a list column matches if any value does"
   unknown_key_or_operator: error
   graph: [triples, neighbourhood]
-  corpus: tests/query/cases.json
+  corpus: "28 queries, each with the notes it must return, and 3 that must be rejected"
 
 # ─────────────────────────────────────────────
 # §3.2  Reliability axes
@@ -555,6 +740,101 @@ meta_note_extensions:
         supplies: {from: [company], to: [company]}
         regulates: {from: [regulation], to: [product, company]}
 
+  areas:
+    introduced: "2.2"
+    since: "2.2"
+    optional: true
+    rule: "§5.4"
+    description: >
+      Splits the vault into areas, each with custodians. A note is in a folder area when its path
+      starts with one of the area's folders; when folders of several areas match, only the areas with
+      the longest matching folder count. A dossier area covers the dossier note and its `fragments`
+      as written (restricted to notes that exist). Folder and dossier areas add up. `root` is
+      reserved, takes only custodians and covers every note no other area covers. With areas
+      declared, a `maintainers` entry {name, area} for a declared area adds a person custodian; for
+      an undeclared area it is notice I009. A vault that declares no areas has one area, the root,
+      and is checked and reported as in 2.1.
+    schema:
+      type: map
+      key: area name (root is reserved)
+      value:
+        folders: {type: "list[string]", description: "folders relative to the vault root"}
+        dossiers: {type: "list[string]", description: "dossier notes by id or file name without extension (§3.1)"}
+        custodians:
+          type: "list[map]"
+          fields:
+            name: {type: string, required: true}
+            kind: {type: string, values: [person, agent], default: person}
+            escalate_to: {type: string, required: false, description: "the person who receives what an agent custodian does not close (§7.1); recommended for an agent"}
+    unusable: W017
+    maintainers_undeclared_area: I009
+    findings: "with areas declared, every finding carries `areas`, the areas of its note; a finding about the vault or the meta note belongs to root"
+    example: |
+      areas:
+        products:   {folders: [02-Products/], custodians: [{name: E. Nordgren, kind: person}]}
+        operations: {folders: [05-Operations/, 03-Suppliers/],
+                     custodians: [{name: ops-agent, kind: agent, escalate_to: M. Trevisan}]}
+        northline:  {dossiers: ["Customer — Northline Foods"], custodians: [{name: M. Trevisan}]}
+        root:       {custodians: [{name: E. Nordgren}]}
+
+  mosaix_level:
+    introduced: "2.2"
+    since: "2.2"
+    optional: true
+    rule: "§10.2"
+    values: [lite]
+    description: >
+      The conformance level the vault declares, next to `mosaix:` in the same meta note. Absent:
+      the vault is checked at the full level. `lite`: checked at the Lite level (conformance.levels.lite)
+      when the vault targets 2.x. Another value, a 1.x vault, or the key in a meta note without
+      `mosaix:`: not applied, notice I010, never an error.
+    example: |
+      mosaix: "2.2"
+      mosaix_level: lite
+
+# ─────────────────────────────────────────────
+# §4.2, §4.3, §10.1  Pins, links between areas, scopes (2.2, RFC 0004)
+# ─────────────────────────────────────────────
+
+pinned_references:
+  since: "2.2"
+  rule: "§4.2"
+  key: pins
+  form: "<ULID>@<12 lowercase hex>, the citation form of §7.2"
+  compared_with: "the hash of the body of the note the id resolves to (the version that is not superseded), recomputed from the body; never the stored rev"
+  stale: W015
+  invalid: W016
+  is_a_link: false   # not an incoming link, not resolved as a links entry
+  moved_by: "whoever re-reads the pinned note; a tool SHOULD NOT move a pin on its own (R8)"
+
+cross_area_links:
+  since: "2.2"
+  rule: "§4.3"
+  when: "the meta note declares areas"
+  cross_area: "a link from A to B when no area covers both"
+  links: [body wikilinks, embeds, links, fragments]
+  reads: "B's frontmatter, never B's content"
+  superseded_target: I007
+  trust_not_inherited: I008
+  reliability_from: "reliability.key, by default status, with the §3.2 aliases; tags and symbols: no I008 from the reference checker"
+  not_when: "A is superseded"
+
+scopes:
+  since: "2.2"
+  rule: "§10.1"
+  values:
+    note: "the note, and the declarations of the meta note"
+    boundary: "the note, and of the notes it references: their names, ids, reliability marker and body hash"
+    global: "one fact from every note: incoming links (orphans), ids (uniqueness)"
+    vault: "the vault as a whole; the finding concerns no single note"
+  as_wrapped: "I004 has the scope of the code it reports; the 1.x summary line is vault"
+  incremental: >
+    A checker MAY re-read only the files that changed since an earlier check. It MUST then report
+    the same findings, on every file and on the vault, as a full check of the vault in the same
+    state (codes, notes, details, areas), and MUST run a full check when it cannot establish this.
+    The full check stays the definition of conformance. How a checker keeps what it reuses is out
+    of scope (§8).
+
 # ─────────────────────────────────────────────
 # §10  Conformance — errors and warnings
 # ─────────────────────────────────────────────
@@ -572,6 +852,7 @@ conformance:
       severity: error
       rule: R2
       description: The note has no YAML frontmatter block.
+      scope: note
 
     - id: E002
       slug: missing_required_key
@@ -580,6 +861,7 @@ conformance:
       rule: R2
       description: A required CORE key is absent from the frontmatter.
       applies_to_keys: [updated, tags, summary, keywords, rev]
+      scope: note
 
     - id: E003
       slug: summary_length
@@ -587,6 +869,7 @@ conformance:
       severity: error
       rule: R2
       description: The summary is outside the allowed 120–240 character range.
+      scope: note
 
     - id: E004
       slug: keywords_count
@@ -594,6 +877,7 @@ conformance:
       severity: error
       rule: R2
       description: The keywords list has fewer than 6 or more than 8 items.
+      scope: note
 
     - id: E005
       slug: entity_type_not_allowed
@@ -601,6 +885,7 @@ conformance:
       severity: error
       rule: R2
       description: An entity's `type` value is not in the built-in set and not declared in the meta note.
+      scope: note
 
     - id: E006
       slug: broken_link
@@ -608,6 +893,7 @@ conformance:
       severity: error
       rule: R3
       description: A wikilink or embed in the body does not resolve to an existing note.
+      scope: boundary
 
     - id: E007
       slug: orphan
@@ -615,6 +901,7 @@ conformance:
       severity: error
       rule: R3
       description: The note has no incoming wikilink from any other note.
+      scope: global
 
     - id: E008
       slug: links_ulid_not_resolved
@@ -622,6 +909,7 @@ conformance:
       severity: error
       rule: R3
       description: A ULID entry in `links` does not match any note's `id` field.
+      scope: boundary
 
     - id: E009
       slug: links_target_not_found
@@ -629,6 +917,7 @@ conformance:
       severity: error
       rule: R3
       description: A non-ULID entry in `links` does not resolve to an existing note file.
+      scope: boundary
 
     - id: E010
       slug: document_too_few_fragments
@@ -636,6 +925,7 @@ conformance:
       severity: error
       rule: "§6"
       description: "A note with `type: document` has fewer than 2 entries in `fragments`."
+      scope: note
 
     - id: E011
       slug: fragment_not_found
@@ -643,12 +933,13 @@ conformance:
       severity: error
       rule: "§6"
       description: A path listed in `fragments` does not resolve to an existing note.
+      scope: boundary
 
     - id: E012
       slug: no_moc
       message: "vault: no MOC note (type: moc, or Home/00-Index)"
       severity: error
-      rule: "§3.4"
+      rule: "§3.5"
       description: "The vault has no note with `type: moc` and no note named Home or 00-Index."
       scope: vault
 
@@ -682,6 +973,7 @@ conformance:
       severity: error
       rule: "§6.1"
       description: A note with a `dossier` map lacks `dossier.kind` or `dossier.criterion.description`.
+      scope: note
 
     - id: E017
       slug: dossier_excluded_listed
@@ -689,6 +981,7 @@ conformance:
       severity: error
       rule: "§6.1"
       description: A note listed in a dossier's `excluded` appears in its `fragments` or `links`.
+      scope: note
 
     # ── 2.0 ── In a vault declaring 1.x (1.x mode) E018/E019 are reported as W003/W004,
     # E024 as W002, and E020–E023 as info I004; the 1.x verdict is unchanged.
@@ -700,6 +993,7 @@ conformance:
       rule: "§3.1"
       description: The note has no `id`. Was W003 in 1.x.
       since: "2.0"
+      scope: note
 
     - id: E019
       slug: invalid_id
@@ -708,6 +1002,7 @@ conformance:
       rule: "§3.1"
       description: The `id` value does not match the ULID pattern. Was W004 in 1.x.
       since: "2.0"
+      scope: note
 
     - id: E020
       slug: duplicate_id
@@ -718,6 +1013,7 @@ conformance:
         Two notes that are not superseded carry the same `id`. A superseded version (R7)
         may keep the id of the note that replaced it.
       since: "2.0"
+      scope: global
 
     - id: E021
       slug: question_no_mark
@@ -725,6 +1021,7 @@ conformance:
       severity: error
       rule: "§3.1"
       since: "2.0"
+      scope: note
 
     - id: E022
       slug: origin_unknown
@@ -732,6 +1029,7 @@ conformance:
       severity: error
       rule: "§3.1"
       since: "2.0"
+      scope: note
 
     - id: E023
       slug: as_of_not_date
@@ -739,6 +1037,7 @@ conformance:
       severity: error
       rule: "§3.1"
       since: "2.0"
+      scope: note
 
     - id: E024
       slug: relation_type_undeclared
@@ -747,6 +1046,7 @@ conformance:
       rule: "§5.4"
       description: The vault declares `relation_types` or `relation_vocabulary` and a relation uses another type. Was W002 in 1.x.
       since: "2.0"
+      scope: note
 
   warnings:
 
@@ -757,6 +1057,7 @@ conformance:
       severity: warning
       rule: "§5.4"
       description: A relation type is not in the `relation_types` vocabulary declared in the meta note.
+      scope: note
 
     - id: W003
       mode: "1.x"   # 2.0 mode reports E018
@@ -766,6 +1067,7 @@ conformance:
       rule: "§3.1"
       description: The note has no `id` key. Becomes an error in v2.0.
       future_severity: error   # from v2.0
+      scope: note
 
     - id: W004
       mode: "1.x"   # 2.0 mode reports E019
@@ -775,6 +1077,7 @@ conformance:
       rule: "§3.1"
       description: The `id` value does not match the ULID pattern.
       future_severity: error   # from v2.0
+      scope: note
 
     - id: W006
       slug: meta_no_tags
@@ -793,6 +1096,7 @@ conformance:
         The stored `rev` does not match the body's hash as §3.1 computes it. Only emitted when
         the checker is run with --check-rev.
       requires_flag: --check-rev
+      scope: note
 
     - id: W009
       slug: entity_type_undeclared
@@ -800,6 +1104,7 @@ conformance:
       severity: warning
       rule: "§3.1"
       description: An entity type is neither in the base set nor declared in `entity_types`.
+      scope: note
 
     - id: W010
       slug: dossier_stale
@@ -807,6 +1112,7 @@ conformance:
       severity: warning
       rule: "§6.1"
       description: The dossier's `fragments` are not members + added - excluded restricted to existing notes.
+      scope: boundary
 
     - id: W011
       slug: dossier_origin_unknown
@@ -814,6 +1120,7 @@ conformance:
       severity: warning
       rule: "§6.1"
       description: The `dossier.basis` value (1.x `origin`) is outside the allowed set (after aliases).
+      scope: note
 
     - id: W012
       slug: dossier_origin_deprecated
@@ -821,6 +1128,19 @@ conformance:
       severity: warning
       rule: "§6.1"
       since: "2.0"
+      scope: note
+
+    - id: W013
+      slug: values_by_source_shape
+      message: "{rel}: values_by_source is not a map of attribute to two or more {{source: value}} (§3.4.1)"
+      severity: warning
+      rule: "§3.4.1"
+      description: >
+        `values_by_source` is present and is not a map, or an attribute maps fewer than two sources,
+        or a value is a map or a list. A note with W013 gets no I005 or I006. Superseded notes, the
+        meta note and the ledger are not checked. I004 in a vault that declares 1.x.
+      scope: note
+      since: "2.2"
 
     - id: W014
       slug: updated_not_date
@@ -828,6 +1148,70 @@ conformance:
       severity: warning
       rule: "§3.1"
       since: "2.0"
+      scope: note
+
+    - id: W015
+      slug: pin_stale
+      message: "{rel}: pin {pin} is stale: the pinned note changed (body now {current})"
+      severity: warning
+      rule: "§4.2"
+      description: >
+        A pin `<id>@<hash>` whose hash differs from the hash of the body of the note its id resolves
+        to (the version that is not superseded), recomputed from the body as rev is (§3.1); the
+        stored rev is not used. Re-read the pinned note, then move the pin. I004 in a vault that
+        declares 1.x.
+      scope: boundary
+      since: "2.2"
+
+    - id: W016
+      slug: pin_invalid
+      message: "{rel}: pin `{pin}` is not <ULID>@<12 hex> or resolves to no note"
+      severity: warning
+      rule: "§4.2"
+      description: >
+        An entry of `pins` that is not a ULID, `@` and 12 lowercase hexadecimal characters, or whose
+        id resolves to no note. A pin is never an error. I004 in a vault that declares 1.x.
+      scope: boundary
+      since: "2.2"
+
+    - id: W017
+      slug: area_unusable
+      message: "meta note: area `{area}` cannot be used: {problem}"
+      severity: warning
+      rule: "§5.4"
+      description: >
+        A declaration in `areas` that a checker cannot use: an area other than root with neither
+        folders nor dossiers (the area is ignored), root with folders or dossiers, a dossier
+        reference that resolves to no dossier note, a custodian without name, a kind other than
+        person or agent. Problems: declares neither folders nor dossiers; root takes no folders or
+        dossiers; dossier {ref} is not a dossier note; custodian {value} is not a map {name, kind};
+        custodian without name; kind {kind} is not person or agent. The finding belongs to the root area. I004 in a vault that declares 1.x.
+      scope: vault
+      since: "2.2"
+
+    - id: W018
+      slug: superseded_ref_unresolved
+      message: "{rel}: {key} `{value}` does not resolve to another note (§3.4.2)"
+      severity: warning
+      rule: "§3.4.2"
+      description: >
+        `superseded_by` or `supersedes` is present and resolves to no note other than the one
+        carrying it, by the rules of §3.4.2; or its value is neither a string nor the YAML list
+        form of a wikilink. I004 in a vault that declares 1.x.
+      scope: boundary
+      since: "2.2"
+
+    - id: W019
+      slug: superseded_at_format
+      message: "{rel}: superseded_at `{value}` is not a date or a date-time (§3.4.2)"
+      severity: warning
+      rule: "§3.4.2"
+      description: >
+        `superseded_at` is present and matches neither YYYY-MM-DD nor
+        YYYY-MM-DDTHH:MM[:SS[.fff]][Z or ±HH:MM]; a space in place of T (the YAML timestamp form)
+        and a lowercase t or z are accepted. I004 in a vault that declares 1.x.
+      scope: note
+      since: "2.2"
 
   info:
     # Non-blocking notices: shown with --verbose, never change the exit code.
@@ -842,6 +1226,7 @@ conformance:
       description: A non-MOC, non-meta note has more than 12 entities; may violate atomicity.
       exempt: [moc, meta note]
       formerly: W001
+      scope: note
 
     - id: I002
       slug: no_reliability_marker
@@ -850,6 +1235,7 @@ conformance:
       rule: "§3.2"
       description: The note has no reliability marker on either Axis A or Axis B.
       formerly: W007
+      scope: note
 
     - id: I003
       slug: tag_undeclared
@@ -858,11 +1244,109 @@ conformance:
       rule: R4
       description: A tag used in the note is absent from the meta note's taxonomy.
       formerly: W005
+      scope: note
 
     - id: I004
       slug: new_in_2_0
-      message: "{rel}: {new} under 2.0 — {detail}"
+      message: "{rel}: {new} under 2.x — {detail}"
       severity: info
       rule: "§11"
-      description: 1.x mode only. A finding that 2.0 reports as an error or warning; does not change the 1.x verdict.
+      description: 1.x mode only. A finding that 2.x reports as an error or warning; does not change the 1.x verdict. Carries the 2.2 warnings too (W013, W015–W019).
       since: "2.0"
+      scope: as_wrapped   # the scope of the code it reports (§10.1); the 1.x summary line is vault
+
+    - id: I005
+      slug: values_not_shown
+      message: "{rel}: values_by_source attribute `{attr}` not shown as differs in the values section (§3.4.1)"
+      severity: info
+      rule: "§3.4.1"
+      description: >
+        Once per attribute of a well-formed `values_by_source`: the note has no values section, or
+        no row whose first cell is the attribute (trimmed, without case), or the row's last cell is
+        not `differs` (bold and aliases allowed). A notice in every 2.x release; also in 1.x mode.
+      scope: note
+      since: "2.2"
+
+    - id: I006
+      slug: values_section_late
+      message: "{rel}: values section comes after other content; a reader that cuts the note can miss it (§3.4.1)"
+      severity: info
+      rule: "§3.4.1"
+      description: >
+        A note with a well-formed `values_by_source` has a values section, and the body before it
+        holds more than one `# ` title line, one paragraph and one table. A notice in every 2.x
+        release; also in 1.x mode.
+      scope: note
+      since: "2.2"
+
+    - id: I007
+      slug: cross_area_superseded
+      message: "{rel}: links {target} in another area, which is superseded{by}"
+      severity: info
+      rule: "§4.3"
+      description: >
+        When areas are declared: a body wikilink or embed, a `links` entry or a `fragments` entry from
+        a note to a note that no common area covers, and the target is superseded (§3.4.2: status
+        with its aliases, or the name of a writer's copy). `{by}` is ", replaced by <superseded_by>"
+        when the target has superseded_by. Not reported when the linking note is superseded.
+        Reported as it is in 1.x mode.
+      scope: boundary
+      since: "2.2"
+
+    - id: I008
+      slug: cross_area_trust
+      message: "{rel}: sourced note links {target} in another area, which is to-confirm"
+      severity: info
+      rule: "§4.3"
+      description: >
+        When areas are declared: a cross-area link (as for I007) from a `sourced` note to a
+        `to-confirm` note, read from the key of the reliability convention (reliability.key, by
+        default status) with the §3.2 aliases. A vault whose convention is tags or inline symbols
+        gets no I008 from the reference checker. Not reported when the linking note is superseded.
+        Reported as it is in 1.x mode.
+      scope: boundary
+      since: "2.2"
+
+    - id: I009
+      slug: maintainer_area_undeclared
+      message: "meta note: maintainers entry {name} names area `{area}`, not declared in areas"
+      severity: info
+      rule: "§5.4"
+      description: >
+        When areas are declared: a `maintainers` entry `{name, area}` whose area is not a key of
+        `areas`. A vault that declares maintainers and no areas gets nothing. Reported as it is in
+        1.x mode.
+      scope: vault
+      since: "2.2"
+
+    - id: I010
+      slug: level_not_applied
+      message: "vault: mosaix_level `{value}` not applied ({reason}); checked at the {level} level"
+      severity: info
+      rule: "§10.2"
+      description: >
+        The meta note's `mosaix_level` is not applied: its value is not `lite`, the vault declares
+        a 1.x version (checked with the 1.x rules), or the key sits in a meta note without `mosaix:`.
+        The vault is checked at the full level, or at the level --level= (alias --profile=) sets;
+        the notice is reported in both cases. Never an error; reported as it is in 1.x mode.
+      scope: vault
+      since: "2.2"
+
+  levels:
+    # §10.2 (RFC 0006). The checker reads levels.lite.errors; the other fields are documentation.
+    since: "2.2"
+    declared_by: "mosaix_level in the meta note that carries mosaix: (meta_note_extensions.mosaix_level)"
+    default: full
+    order: "--level= (alias --profile=), then the declaration (2.x mode only), then full"
+    result_fields: {level: "full or lite", level_from: "flag, declared or default"}
+    full:
+      claim: "Mosaix 2.0 conformant (§10)"
+    lite:
+      since: "2.2"
+      rule: "§10.2"
+      claim: "Mosaix 2.2 Lite conformant (Italian: conforme Mosaix 2.2 Lite); never Mosaix conformant or Mosaix 2.2 conformant"
+      errors: [E001, E006, E008, E009, E011, E013, E018, E019, E020]
+      other_errors: "reported as warnings with their codes, counted in demoted; never dropped"
+      warnings_and_notices: as at the full level
+      closed: "the errors list does not grow in a MINOR version"
+      changed_in_2_2: "E013 joins the list kept by --profile=lite since 2.1.x"
