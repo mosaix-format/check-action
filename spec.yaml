@@ -1,5 +1,5 @@
 # Mosaix Format — machine-readable specification
-# Version: 2.2.0  |  Updated: 2026-12-26
+# Version: 2.2.2  |  Updated: 2026-12-26
 #
 # Purpose: single source of truth for rules, keys, and constraints.
 # Future use: the checker (audit_reference.py) will load rules from here
@@ -11,7 +11,7 @@
 
 spec:
   name: Mosaix Format
-  version: "2.2.0"
+  version: "2.2.2"
   status: published
   updated: "2026-12-26"
   authority: Mosaix-Format-v2.2.en.md
@@ -1328,7 +1328,8 @@ conformance:
         The meta note's `mosaix_level` is not applied: its value is not `lite`, the vault declares
         a 1.x version (checked with the 1.x rules), or the key sits in a meta note without `mosaix:`.
         The vault is checked at the full level, or at the level --level= (alias --profile=) sets;
-        the notice is reported in both cases. Never an error; reported as it is in 1.x mode.
+        the notice is reported in both cases and names the level checked and where it comes from
+        (`set by --level`, or `the default`). Never an error; reported as it is in 1.x mode.
       scope: vault
       since: "2.2"
 
@@ -1340,7 +1341,7 @@ conformance:
     order: "--level= (alias --profile=), then the declaration (2.x mode only), then full"
     result_fields: {level: "full or lite", level_from: "flag, declared or default"}
     full:
-      claim: "Mosaix 2.0 conformant (§10)"
+      claim: "Mosaix 2.2 conformant (§10; Italian: conforme Mosaix 2.2)"
     lite:
       since: "2.2"
       rule: "§10.2"

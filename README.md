@@ -2,7 +2,7 @@
 
 A GitHub Action that checks a vault of Markdown notes against the [Mosaix Format](https://mosaixformat.org) at every push. It runs the reference checker, writes the report in the job summary and, on a pull request, in a comment that it keeps up to date.
 
-This release carries the reference checker of mosaix-format 2.2.0, for spec 2.2. It checks 1.x and 2.x vaults, each against the version it declares.
+This release carries the reference checker of mosaix-format 2.2.1, for spec 2.2. It checks 1.x and 2.x vaults, each against the version it declares.
 
 ```yaml
 name: Mosaix

@@ -1112,9 +1112,10 @@ def resolve_level(r: dict, level: str | None) -> tuple[str, str, Finding | None]
     elif r.get("mosaix_level_without_version"):
         reason = "the meta note that carries it has no `mosaix:`"
     elif value != "lite":
-        reason = "the only value is `lite`"
+        reason = "`lite` is the only level a vault can declare"
     elif r.get("target") != "2.0":
-        reason = f"the vault declares mosaix {r.get('mosaix')} and is checked with the 1.x rules"
+        reason = (f"the vault declares mosaix {r.get('mosaix')}: a declared level applies only to a vault "
+                  "that declares 2.x")
     # a declaration that cannot apply is reported even when the option sets the level (§10.2)
     if level is not None:
         chosen, source = level, "flag"
@@ -1124,7 +1125,12 @@ def resolve_level(r: dict, level: str | None) -> tuple[str, str, Finding | None]
         chosen, source = "full", "default"
     if reason is None:
         return chosen, source, None
-    return chosen, source, _i("I010", value=value, reason=reason, level=chosen)
+    # where the level used comes from, so the notice reads right when --level sets it
+    # added here, not in the template, so a checker and a spec.yaml of different versions still agree
+    f = _i("I010", value=value, reason=reason, level=chosen)
+    out = Finding(f + (" set by --level" if source == "flag" else ", the default"))
+    out.code, out.rel = f.code, f.rel
+    return chosen, source, out
 
 
 def audit(vault: Path, check_rev: bool = False, exclude: tuple[str, ...] = (), target: str | None = None,
