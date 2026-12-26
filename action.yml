@@ -26,10 +26,14 @@ inputs:
     description: 'Post or update a comment on the pull request with the report. Needs the permission pull-requests: write.'
     required: false
     default: 'true'
+  level:
+    description: 'Level to check the vault at, full or lite (spec 2.2 §10.2). Empty: the level the vault declares in its meta note (mosaix_level), else full.'
+    required: false
+    default: ''
 
 outputs:
   conformant:
-    description: '"true" if the vault is conformant, "false" otherwise.'
+    description: '"true" if no error remains at the level checked, "false" otherwise. At the Lite level "true" means Lite conformant, not conformant: read level or verdict too.'
     value: ${{ steps.check.outputs.conformant }}
   errors:
     description: Number of errors found.
@@ -40,6 +44,18 @@ outputs:
   report:
     description: Path of the JSON report, outside the vault.
     value: ${{ steps.check.outputs.report }}
+  level:
+    description: Level the vault was checked at, "full" or "lite".
+    value: ${{ steps.check.outputs.level }}
+  level-from:
+    description: Where the level comes from, "declared" (the meta note), "flag" (the level input) or "default".
+    value: ${{ steps.check.outputs.level-from }}
+  demoted:
+    description: Number of errors of the full level reported as warnings at the Lite level; 0 at the full level.
+    value: ${{ steps.check.outputs.demoted }}
+  verdict:
+    description: CONFORMANT, NOT CONFORMANT, LITE CONFORMANT or NOT LITE CONFORMANT.
+    value: ${{ steps.check.outputs.verdict }}
 
 runs:
   using: composite
@@ -58,6 +74,7 @@ runs:
         VAULT: ${{ inputs.vault }}
         EXCLUDE: ${{ inputs.exclude }}
         CHECK_REV: ${{ inputs.check-rev }}
+        LEVEL: ${{ inputs.level }}
 
     - name: Comment on the pull request
       if: inputs.comment == 'true' && github.event_name == 'pull_request'
@@ -88,17 +105,34 @@ runs:
 
     - name: Verdict
       shell: bash
+      # a vault checked at the Lite level is "Lite conformant", never "conformant" alone (spec 2.2 §10.2)
       run: |
+        case "$FROM" in flag) FROM=input ;; esac
         if [ "$CONFORMANT" != "true" ]; then
-          echo "::error::The vault is not conformant: $ERRORS error(s)."
+          if [ "$LEVEL" = "lite" ]; then
+            echo "::error::NOT LITE CONFORMANT (level lite, $FROM): $ERRORS error(s) remain at the Lite level."
+          else
+            echo "::error::The vault is not conformant (level full, $FROM): $ERRORS error(s)."
+          fi
           exit 1
         fi
         if [ "$STRICT" = "true" ] && [ "$WARNINGS" -gt 0 ]; then
-          echo "::error::The vault has $WARNINGS warning(s) and fail-on-warnings is on."
+          if [ "$LEVEL" = "lite" ]; then
+            echo "::error::The vault has $WARNINGS warning(s) and fail-on-warnings is on; $DEMOTED of them are errors of the full level, reported as warnings at the Lite level."
+          else
+            echo "::error::The vault has $WARNINGS warning(s) and fail-on-warnings is on."
+          fi
           exit 1
+        fi
+        if [ "$LEVEL" = "lite" ]; then
+          echo "::notice::LITE CONFORMANT (level lite, $FROM): $CLAIM"
         fi
       env:
         CONFORMANT: ${{ steps.check.outputs.conformant }}
         ERRORS: ${{ steps.check.outputs.errors }}
         WARNINGS: ${{ steps.check.outputs.warnings }}
         STRICT: ${{ inputs.fail-on-warnings }}
+        LEVEL: ${{ steps.check.outputs.level }}
+        FROM: ${{ steps.check.outputs.level-from }}
+        DEMOTED: ${{ steps.check.outputs.demoted }}
+        CLAIM: ${{ steps.check.outputs.lite-claim }}
